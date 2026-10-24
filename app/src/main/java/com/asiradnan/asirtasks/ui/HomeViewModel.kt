@@ -10,11 +10,9 @@ import com.asiradnan.asirtasks.data.TasksRepository
 import com.asiradnan.asirtasks.data.UserPreferencesManager
 import com.asiradnan.asirtasks.util.NetworkConnectivityObserver
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,8 +26,18 @@ class HomeViewModel(
     connectivityObserver: NetworkConnectivityObserver
 ) : ViewModel() {
 
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    val isRefreshing: StateFlow<Boolean> = workManager
+        .getWorkInfosForUniqueWorkFlow("ManualSync")
+        .map { infoList ->
+            infoList.any { info ->
+                info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
+            initialValue = false
+        )
 
     private val _uiMessage = MutableSharedFlow<String>()
     val uiMessage = _uiMessage.asSharedFlow()
@@ -46,13 +54,10 @@ class HomeViewModel(
 
     fun refreshTasks() {
         viewModelScope.launch {
-            _isRefreshing.value = true
             try {
                 tasksRepository.refreshTasksFromServer()
             } catch (e: Exception) {
                 _uiMessage.emit("Sync failed: ${e.localizedMessage ?: "Unknown error"}")
-            } finally {
-                _isRefreshing.value = false
             }
         }
     }

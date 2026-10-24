@@ -37,6 +37,8 @@ class TokenAuthenticator(
             val currentToken = runBlocking { tokenManager.accessToken.first() }
             val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ")
 
+            if (currentToken == null) return null
+
             if (currentToken != failedToken) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $currentToken")

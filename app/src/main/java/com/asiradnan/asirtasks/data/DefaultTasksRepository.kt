@@ -27,7 +27,7 @@ class DefaultTasksRepository(
     override suspend fun addTask(task: Task) {
         taskDao.insert(task.copy(isSynced = false, modificationTime = System.currentTimeMillis()))
         alarmScheduler.scheduleTaskNotification(task)
-//        refreshTasksFromServer()
+        refreshTasksFromServer()
     }
 
     override suspend fun updateTask(task: Task) {
@@ -37,7 +37,7 @@ class DefaultTasksRepository(
         )
         taskDao.update(updatedTask)
         alarmScheduler.scheduleTaskNotification(updatedTask)
-//        refreshTasksFromServer()
+        refreshTasksFromServer()
     }
 
     override suspend fun deleteTask(task: Task) {
@@ -48,7 +48,7 @@ class DefaultTasksRepository(
         )
         taskDao.update(deletedTask)
         alarmScheduler.cancelTaskNotification(deletedTask)
-//        refreshTasksFromServer()
+        refreshTasksFromServer()
     }
 
     override suspend fun refreshTasksFromServer() {

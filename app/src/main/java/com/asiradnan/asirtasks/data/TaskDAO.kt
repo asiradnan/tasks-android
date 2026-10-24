@@ -47,4 +47,7 @@ interface TaskDAO {
 
     @Query("SELECT * FROM tasks WHERE isDeleted = 1")
     suspend fun getTasksToDelete(): List<Task>
+
+    @Query("DELETE FROM tasks")
+    suspend fun clearAllTasks()
 }

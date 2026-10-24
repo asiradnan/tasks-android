@@ -92,7 +92,13 @@ class AppDataContainer(private val context: Context) : AppContainer {
     }
 
     override val authRepository: AuthRepository by lazy {
-        DefaultAuthRepository(authApiService, tokenManager)
+        DefaultAuthRepository(
+            authApiService = authApiService,
+            tokenManager = tokenManager,
+            taskDao = taskDao,
+            userPreferencesManager = userPreferencesManager,
+            context = context
+        )
     }
 
     override val userPreferencesManager: UserPreferencesManager by lazy {

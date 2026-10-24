@@ -123,7 +123,7 @@ class SyncWorker(
                 Log.e("SyncWorker", "HttpException in sync: ${e.code()}", e)
                 if (e.code() == 401) {
                     // Token is truly dead (refresh failed), confirm logout
-                    container.tokenManager.clearTokens()
+                    container.authRepository.logout()
                     return@withContext Result.failure()
                 }
                 if (e.code() == 403) {

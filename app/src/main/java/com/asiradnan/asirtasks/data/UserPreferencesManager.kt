@@ -14,6 +14,7 @@ interface UserPreferencesManager {
     val lastSyncTime: Flow<Long?>
     val isDarkMode: Flow<Boolean?>
     suspend fun saveLastSyncTime(time: Long)
+    suspend fun clearLastSyncTime()
     suspend fun setTheme(isDark: Boolean)
 }
 
@@ -26,6 +27,10 @@ class DataStoreUserPreferencesManager(private val context: Context) : UserPrefer
 
     override suspend fun saveLastSyncTime(time: Long) {
         context.dataStore.edit { prefs -> prefs[lastSyncTimeKey] = time }
+    }
+
+    override suspend fun clearLastSyncTime() {
+        context.dataStore.edit { prefs -> prefs.remove(lastSyncTimeKey) }
     }
 
     override suspend fun setTheme(isDark: Boolean) {
