@@ -12,17 +12,22 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            val pendingResult = goAsync()
             val app = context.applicationContext as AsirTasksApplication
             val taskDao = app.container.taskDao
             val alarmScheduler = AlarmScheduler(context)
 
             // Re-schedule all active alarms in the background
             CoroutineScope(Dispatchers.IO).launch {
-                val tasks = taskDao.getAllTasksSync()
-                tasks.forEach { task ->
-                    if (!task.isCompleted && !task.isDeleted && task.date != null && task.time != null) {
-                        alarmScheduler.scheduleTaskNotification(task)
+                try {
+                    val tasks = taskDao.getAllTasksSync()
+                    tasks.forEach { task ->
+                        if (!task.isCompleted && !task.isDeleted && task.date != null && task.time != null) {
+                            alarmScheduler.scheduleTaskNotification(task)
+                        }
                     }
+                } finally {
+                    pendingResult.finish()
                 }
             }
         }

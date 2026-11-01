@@ -47,6 +47,13 @@ class TaskEditViewModel(
         tasksRepository.deleteTask(taskUiState.taskDetails.toTask())
     }
 
+    suspend fun saveTaskImmediately() {
+        saveJob?.cancel()
+        if (validateInput(taskUiState.taskDetails)) {
+            tasksRepository.updateTask(taskUiState.taskDetails.toTask())
+        }
+    }
+
     /**
      * Updates the [taskUiState] with the value provided in the argument. This method also triggers
      * a validation for input values.
@@ -65,6 +72,16 @@ class TaskEditViewModel(
         }
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        if (saveJob?.isActive == true && validateInput(taskUiState.taskDetails)) {
+            saveJob?.cancel()
+            val taskToSave = taskUiState.taskDetails.toTask()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                tasksRepository.updateTask(taskToSave)
+            }
+        }
+    }
 
     private fun validateInput(uiState: TaskDetails = taskUiState.taskDetails): Boolean {
         return with(uiState) {

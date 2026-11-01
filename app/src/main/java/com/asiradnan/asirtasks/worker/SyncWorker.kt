@@ -8,6 +8,7 @@ import com.asiradnan.asirtasks.AsirTasksApplication
 import com.asiradnan.asirtasks.data.Task
 import com.asiradnan.asirtasks.network.toEntity
 import com.asiradnan.asirtasks.network.toNetwork
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -76,6 +77,7 @@ class SyncWorker(
                         }
                         finalTasksToUpsert.add(serverResponse.toEntity().copy(isSynced = true))
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         if (e is HttpException && (e.code() == 401 || e.code() == 403)) {
                             throw e // Rethrow to trigger outer logout logic
                         }
@@ -90,6 +92,7 @@ class SyncWorker(
                         taskApiService.deleteTask(task.uuid)
                         finalTasksToDelete.add(task)
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         if (e is HttpException && (e.code() == 401 || e.code() == 403)) {
                             throw e // Rethrow to trigger outer logout logic
                         }
@@ -109,16 +112,24 @@ class SyncWorker(
 
                 // Apply all changes in a single transaction
                 if (finalTasksToUpsert.isNotEmpty() || finalTasksToDelete.isNotEmpty()) {
-                    taskDao.applySyncChanges(finalTasksToUpsert, finalTasksToDelete)
+                    val uniqueDeletes = finalTasksToDelete.distinctBy { it.uuid }
+                    val deleteUuids = uniqueDeletes.map { it.uuid }.toSet()
+                    val uniqueUpserts =
+                        finalTasksToUpsert.distinctBy { it.uuid }.filter { it.uuid !in deleteUuids }
+
+                    taskDao.applySyncChanges(uniqueUpserts, uniqueDeletes)
 
                     // Update alarms for synced tasks
-                    finalTasksToUpsert.forEach { alarmScheduler.scheduleTaskNotification(it) }
-                    finalTasksToDelete.forEach { alarmScheduler.cancelTaskNotification(it) }
+                    uniqueUpserts.forEach { alarmScheduler.scheduleTaskNotification(it) }
+                    uniqueDeletes.forEach { alarmScheduler.cancelTaskNotification(it) }
                 }
 
                 container.userPreferencesManager.saveLastSyncTime(System.currentTimeMillis())
 
                 Result.success()
+            } catch (e: CancellationException) {
+                Log.d("SyncWorker", "SyncWorker cancelled")
+                throw e
             } catch (e: HttpException) {
                 Log.e("SyncWorker", "HttpException in sync: ${e.code()}", e)
                 if (e.code() == 401) {

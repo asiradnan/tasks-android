@@ -49,19 +49,20 @@ class AppDataContainer(private val context: Context) : AppContainer {
         DataStoreTokenManager(context)
     }
 
-    private val baseOkHttpClientBuilder: OkHttpClient.Builder = OkHttpClient.Builder()
+    private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(120, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
+        .build()
 
-    private val okHttpClient: OkHttpClient = baseOkHttpClientBuilder
+    private val authOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder().build()
+
+    private val okHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .addInterceptor(AuthInterceptor(tokenManager))
         .authenticator(TokenAuthenticator(tokenManager) { refreshToken ->
             authApiService.refreshToken(RefreshRequest(refreshToken))
         })
         .build()
-
-    private val authOkHttpClient: OkHttpClient = baseOkHttpClientBuilder.build()
 
     private val authRetrofit: Retrofit = Retrofit.Builder()
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))

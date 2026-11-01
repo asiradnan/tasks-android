@@ -30,7 +30,7 @@ class HomeViewModel(
         .getWorkInfosForUniqueWorkFlow("ManualSync")
         .map { infoList ->
             infoList.any { info ->
-                info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
+                info.state == WorkInfo.State.RUNNING
             }
         }
         .stateIn(

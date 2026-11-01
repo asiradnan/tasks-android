@@ -48,6 +48,12 @@ class DefaultAuthRepository(
             tasks.forEach { alarmScheduler.cancelTaskNotification(it) }
         } catch (_: Exception) {
         }
+        try {
+            val workManager = androidx.work.WorkManager.getInstance(context)
+            workManager.cancelAllWorkByTag("SyncTag")
+            workManager.cancelUniqueWork("ManualSync")
+        } catch (_: Exception) {
+        }
         taskDao.clearAllTasks()
         userPreferencesManager.clearLastSyncTime()
         tokenManager.clearTokens()

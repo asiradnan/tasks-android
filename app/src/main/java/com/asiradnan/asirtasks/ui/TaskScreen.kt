@@ -63,7 +63,6 @@ import com.asiradnan.asirtasks.AsirTasksTopAppBar
 import com.asiradnan.asirtasks.R
 import com.asiradnan.asirtasks.util.getHourFromMillis
 import com.asiradnan.asirtasks.util.getMinuteFromMillis
-import com.asiradnan.asirtasks.util.normalizeToMidnight
 import com.asiradnan.asirtasks.util.toFormattedTime
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -114,6 +113,18 @@ fun TaskEditScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+
+    val onNavigateUp: () -> Unit = {
+        coroutineScope.launch {
+            viewModel.saveTaskImmediately()
+            navigateBack()
+        }
+    }
+
+    androidx.activity.compose.BackHandler {
+        onNavigateUp()
+    }
+
     Scaffold(
         topBar = {
             AsirTasksTopAppBar(
@@ -125,7 +136,7 @@ fun TaskEditScreen(
                 showDeleteButton = true,
                 disableSaveButton = !viewModel.taskUiState.isEntryValid,
                 canNavigateBack = true,
-                navigateUp = navigateBack
+                navigateUp = onNavigateUp
             )
         },
     ) { innerPadding ->
@@ -343,21 +354,44 @@ fun TaskBody(
             }
 
             if (showDatePicker) {
-                val offset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())
-                val initialDate =
-                    taskDetails.date?.let { it + offset } ?: (System.currentTimeMillis() + offset)
+                val initialSelectedUtc = taskDetails.date?.let { localMillis ->
+                    val localCal =
+                        java.util.Calendar.getInstance().apply { timeInMillis = localMillis }
+                    java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                        set(
+                            localCal.get(java.util.Calendar.YEAR),
+                            localCal.get(java.util.Calendar.MONTH),
+                            localCal.get(java.util.Calendar.DAY_OF_MONTH),
+                            0, 0, 0
+                        )
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                } ?: System.currentTimeMillis()
 
                 val datePickerState = rememberDatePickerState(
-                    initialSelectedDateMillis = initialDate
+                    initialSelectedDateMillis = initialSelectedUtc
                 )
                 DatePickerDialog(
                     onDismissRequest = { showDatePicker = false },
                     confirmButton = {
                         TextButton(onClick = {
-                            val selectedUtc = datePickerState.selectedDateMillis ?: initialDate
-                            val localSelected =
-                                selectedUtc - java.util.TimeZone.getDefault().getOffset(selectedUtc)
-                            onValueChange(taskDetails.copy(date = localSelected.normalizeToMidnight()))
+                            val selectedUtc =
+                                datePickerState.selectedDateMillis ?: initialSelectedUtc
+                            val utcCal =
+                                java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+                                    .apply {
+                                        timeInMillis = selectedUtc
+                                    }
+                            val localCal = java.util.Calendar.getInstance().apply {
+                                set(
+                                    utcCal.get(java.util.Calendar.YEAR),
+                                    utcCal.get(java.util.Calendar.MONTH),
+                                    utcCal.get(java.util.Calendar.DAY_OF_MONTH),
+                                    0, 0, 0
+                                )
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }
+                            onValueChange(taskDetails.copy(date = localCal.timeInMillis))
                             showDatePicker = false
                         }) { Text("OK") }
                     },
