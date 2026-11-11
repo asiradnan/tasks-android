@@ -50,9 +50,10 @@ class AppDataContainer(private val context: Context) : AppContainer {
     }
 
     private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(120, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .writeTimeout(120, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val authOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder().build()

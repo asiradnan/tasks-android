@@ -51,10 +51,15 @@ class DefaultTasksRepository(
         refreshTasksFromServer()
     }
 
-    override suspend fun refreshTasksFromServer() {
+    override suspend fun refreshTasksFromServer(isUserInitiated: Boolean) {
         try {
             val oneTimeSyncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
                 .addTag("SyncTag")
+                .apply {
+                    if (isUserInitiated) {
+                        addTag("ManualRefreshTag")
+                    }
+                }
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -63,7 +68,7 @@ class DefaultTasksRepository(
                 .build()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
-                "ManualSync",
+                "OneTimeSync",
                 androidx.work.ExistingWorkPolicy.REPLACE,
                 oneTimeSyncRequest
             )

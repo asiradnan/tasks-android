@@ -16,6 +16,6 @@ interface TasksRepository {
 
     suspend fun deleteTask(task: Task)
 
-    suspend fun refreshTasksFromServer()
+    suspend fun refreshTasksFromServer(isUserInitiated: Boolean = false)
 
 }

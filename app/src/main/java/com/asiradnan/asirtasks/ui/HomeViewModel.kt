@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,16 +24,17 @@ class HomeViewModel(
     private val authRepository: AuthRepository,
     private val userPreferencesManager: UserPreferencesManager,
     private val workManager: WorkManager,
-    connectivityObserver: NetworkConnectivityObserver
+    private val connectivityObserver: NetworkConnectivityObserver
 ) : ViewModel() {
 
-    val isRefreshing: StateFlow<Boolean> = workManager
-        .getWorkInfosForUniqueWorkFlow("ManualSync")
-        .map { infoList ->
-            infoList.any { info ->
-                info.state == WorkInfo.State.RUNNING
-            }
+    val isRefreshing: StateFlow<Boolean> = combine(
+        workManager.getWorkInfosByTagFlow("ManualRefreshTag"),
+        connectivityObserver.isConnected
+    ) { infoList, online ->
+        online && infoList.any { info ->
+            info.state == WorkInfo.State.RUNNING
         }
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
@@ -46,16 +48,20 @@ class HomeViewModel(
         viewModelScope.launch {
             authRepository.isLoggedIn.collect { loggedIn ->
                 if (loggedIn) {
-                    refreshTasks()
+                    refreshTasks(isUserInitiated = false)
                 }
             }
         }
     }
 
-    fun refreshTasks() {
+    fun refreshTasks(isUserInitiated: Boolean = true) {
         viewModelScope.launch {
+            if (isUserInitiated && !connectivityObserver.isConnected.first()) {
+                _uiMessage.emit("No internet connection")
+                return@launch
+            }
             try {
-                tasksRepository.refreshTasksFromServer()
+                tasksRepository.refreshTasksFromServer(isUserInitiated = isUserInitiated)
             } catch (e: Exception) {
                 _uiMessage.emit("Sync failed: ${e.localizedMessage ?: "Unknown error"}")
             }
@@ -93,9 +99,9 @@ class HomeViewModel(
     ) { loggedIn, lastSync, syncing, online, unsyncedCount ->
         when {
             !loggedIn -> SyncStatus.NotLoggedIn
+            !online -> SyncStatus.Offline
             syncing -> SyncStatus.Syncing
             unsyncedCount > 0 -> SyncStatus.Unsynced(unsyncedCount)
-            !online -> SyncStatus.Offline
             else -> SyncStatus.Synced(lastSync ?: 0L)
         }
     }.stateIn(

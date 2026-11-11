@@ -51,7 +51,7 @@ class DefaultAuthRepository(
         try {
             val workManager = androidx.work.WorkManager.getInstance(context)
             workManager.cancelAllWorkByTag("SyncTag")
-            workManager.cancelUniqueWork("ManualSync")
+            workManager.cancelUniqueWork("OneTimeSync")
         } catch (_: Exception) {
         }
         taskDao.clearAllTasks()
