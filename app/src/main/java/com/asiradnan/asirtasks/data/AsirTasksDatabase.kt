@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
 /**
  * Database class with a singleton Instance object.
  */
-@Database(entities = [Task::class], version = 8, exportSchema = false)
+@Database(entities = [Task::class], version = 8, exportSchema = true)
 abstract class AsirTasksDatabase : RoomDatabase() {
 
     abstract fun taskDao(): TaskDAO
@@ -22,12 +22,6 @@ abstract class AsirTasksDatabase : RoomDatabase() {
             // if the Instance is not null, return it, otherwise create a new database instance.
             return Instance ?: synchronized(this) {
                 Room.databaseBuilder(context, AsirTasksDatabase::class.java, "task_database")
-                    /**
-                     * Setting this option in your app's database builder means that Room
-                     * permanently deletes all data from the tables in your database when it
-                     * attempts to perform a migration with no defined migration path.
-                     */
-                    .fallbackToDestructiveMigration()
                     .build()
                     .also { Instance = it }
             }

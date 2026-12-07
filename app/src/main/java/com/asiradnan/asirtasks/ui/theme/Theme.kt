@@ -13,14 +13,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-// Medium greys for container surfaces (cards, dialogs, text fields, etc.)
-private val DarkContainer = Color(0xFF1C1C1C)
-private val DarkContainerHigh = Color(0xFF2A2A2A)
+// Differentiated neutral container steps so dialogs, clock dials, and selected pills stay legible.
 private val DarkContainerLow = Color(0xFF141414)
+private val DarkContainer = Color(0xFF1A1A1A)
+private val DarkContainerHigh = Color(0xFF1E1E1E)
+private val DarkContainerHighest = Color(0xFF2E2E2E)
+private val DarkSelectedContainer = Color(0xFFEAEAEA)
 
-private val LightContainer = Color(0xFFE3E3E3)
-private val LightContainerHigh = Color(0xFFD5D5D5)
-private val LightContainerLow = Color(0xFFEFEFEF)
+private val LightContainerLow = Color(0xFFF2F2F2)
+private val LightContainer = Color(0xFFE8E8E8)
+private val LightContainerHigh = Color(0xFFE4E4E4)
+private val LightContainerHighest = Color(0xFFD2D2D2)
+private val LightSelectedContainer = Color(0xFF212121)
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color.White,
@@ -33,21 +37,22 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = Color.White,
     surface = Color.Black,
     onSurface = Color.White,
-    outline = Color.White,
+    outline = Color(0xFF666666),
+    outlineVariant = Color(0xFF2C2C2C),
     surfaceVariant = Color.Black,
-    onSurfaceVariant = Color.White,
+    onSurfaceVariant = Color(0xFFB3B3B3),
 
-    // Container colors — medium grey instead of pure black
-    primaryContainer = DarkContainerHigh,
-    onPrimaryContainer = Color.White,
-    secondaryContainer = DarkContainer,
+    // Distinct container steps for dialogs, TimePicker clock face, and active selector pills
+    primaryContainer = DarkSelectedContainer,
+    onPrimaryContainer = Color.Black,
+    secondaryContainer = DarkContainerHighest,
     onSecondaryContainer = Color.White,
-    tertiaryContainer = DarkContainer,
-    onTertiaryContainer = Color.White,
+    tertiaryContainer = DarkSelectedContainer,
+    onTertiaryContainer = Color.Black,
     surfaceContainer = DarkContainer,
     surfaceContainerLow = DarkContainerLow,
     surfaceContainerHigh = DarkContainerHigh,
-    surfaceContainerHighest = DarkContainerHigh,
+    surfaceContainerHighest = DarkContainerHighest,
     surfaceContainerLowest = Color.Black,
 )
 
@@ -62,21 +67,22 @@ private val LightColorScheme = lightColorScheme(
     onBackground = Color.Black,
     surface = Color.White,
     onSurface = Color.Black,
-    outline = Color.Black,
+    outline = Color(0xFF757575),
+    outlineVariant = Color(0xFFD6D6D6),
     surfaceVariant = Color.White,
-    onSurfaceVariant = Color.Black,
+    onSurfaceVariant = Color(0xFF555555),
 
-    // Container colors — medium grey instead of pure white
-    primaryContainer = LightContainerHigh,
-    onPrimaryContainer = Color.Black,
-    secondaryContainer = LightContainer,
+    // Distinct container steps for dialogs, TimePicker clock face, and active selector pills
+    primaryContainer = LightSelectedContainer,
+    onPrimaryContainer = Color.White,
+    secondaryContainer = LightContainerHighest,
     onSecondaryContainer = Color.Black,
-    tertiaryContainer = LightContainer,
-    onTertiaryContainer = Color.Black,
+    tertiaryContainer = LightSelectedContainer,
+    onTertiaryContainer = Color.White,
     surfaceContainer = LightContainer,
     surfaceContainerLow = LightContainerLow,
     surfaceContainerHigh = LightContainerHigh,
-    surfaceContainerHighest = LightContainerHigh,
+    surfaceContainerHighest = LightContainerHighest,
     surfaceContainerLowest = Color.White,
 )
 

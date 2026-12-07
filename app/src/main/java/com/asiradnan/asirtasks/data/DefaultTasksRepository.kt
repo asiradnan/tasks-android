@@ -2,16 +2,15 @@ package com.asiradnan.asirtasks.data
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import com.asiradnan.asirtasks.auth.data.TokenManager
 import com.asiradnan.asirtasks.util.AlarmScheduler
-import com.asiradnan.asirtasks.worker.SyncWorker
+import com.asiradnan.asirtasks.worker.SyncScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class DefaultTasksRepository(
     private val taskDao: TaskDAO,
+    private val tokenManager: TokenManager,
     private val context: Context
 ) : TasksRepository {
 
@@ -23,10 +22,10 @@ class DefaultTasksRepository(
 
     override fun getUnsyncedTasksCountStream(): Flow<Int> = taskDao.getUnsyncedTasksCountStream()
 
-
     override suspend fun addTask(task: Task) {
-        taskDao.insert(task.copy(isSynced = false, modificationTime = System.currentTimeMillis()))
-        alarmScheduler.scheduleTaskNotification(task)
+        val newTask = task.copy(isSynced = false, modificationTime = System.currentTimeMillis())
+        taskDao.insert(newTask)
+        alarmScheduler.scheduleTaskNotification(newTask)
         refreshTasksFromServer()
     }
 
@@ -53,27 +52,12 @@ class DefaultTasksRepository(
 
     override suspend fun refreshTasksFromServer(isUserInitiated: Boolean) {
         try {
-            val oneTimeSyncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
-                .addTag("SyncTag")
-                .apply {
-                    if (isUserInitiated) {
-                        addTag("ManualRefreshTag")
-                    }
-                }
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .build()
-
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "OneTimeSync",
-                androidx.work.ExistingWorkPolicy.REPLACE,
-                oneTimeSyncRequest
-            )
+            if (tokenManager.accessToken.first() == null) {
+                return
+            }
+            SyncScheduler.enqueueOneTimeSync(context, isUserInitiated = isUserInitiated)
         } catch (e: Exception) {
-            Log.d("asiradnan", e.toString())
+            Log.e("DefaultTasksRepository", "Failed to enqueue sync", e)
         }
     }
 }

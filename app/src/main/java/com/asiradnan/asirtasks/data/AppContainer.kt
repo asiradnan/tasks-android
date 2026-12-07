@@ -60,9 +60,14 @@ class AppDataContainer(private val context: Context) : AppContainer {
 
     private val okHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .addInterceptor(AuthInterceptor(tokenManager))
-        .authenticator(TokenAuthenticator(tokenManager) { refreshToken ->
-            authApiService.refreshToken(RefreshRequest(refreshToken))
-        })
+        .authenticator(
+            TokenAuthenticator(
+                tokenManager = tokenManager,
+                onSessionExpired = { userPreferencesManager.setSessionExpired(true) }
+            ) { refreshToken ->
+                authApiService.refreshToken(RefreshRequest(refreshToken))
+            }
+        )
         .build()
 
     private val authRetrofit: Retrofit = Retrofit.Builder()
@@ -90,7 +95,7 @@ class AppDataContainer(private val context: Context) : AppContainer {
     }
 
     override val tasksRepository: TasksRepository by lazy {
-        DefaultTasksRepository(taskDao, context = context)
+        DefaultTasksRepository(taskDao, tokenManager, context = context)
     }
 
     override val authRepository: AuthRepository by lazy {

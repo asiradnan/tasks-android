@@ -6,6 +6,8 @@ import com.asiradnan.asirtasks.auth.network.AuthApiService
 import com.asiradnan.asirtasks.data.TaskDAO
 import com.asiradnan.asirtasks.data.UserPreferencesManager
 import com.asiradnan.asirtasks.util.AlarmScheduler
+import com.asiradnan.asirtasks.worker.SyncScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -29,13 +31,12 @@ class DefaultAuthRepository(
     override suspend fun login(loginRequest: LoginRequest): Result<Unit> {
         return try {
             val tokens = authApiService.login(loginRequest)
-            // Log.d("asiradnan", tokens.toString())
             tokenManager.saveTokens(tokens.accessToken, tokens.refreshToken)
-            // Log.d(
-            //     "AuthRepository",
-            //     "Saving tokens: access=${tokens.accessToken}, refresh=${tokens.refreshToken}"
-            // )
+            userPreferencesManager.setSessionExpired(false)
+            SyncScheduler.schedulePeriodicSync(context)
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -49,13 +50,12 @@ class DefaultAuthRepository(
         } catch (_: Exception) {
         }
         try {
-            val workManager = androidx.work.WorkManager.getInstance(context)
-            workManager.cancelAllWorkByTag("SyncTag")
-            workManager.cancelUniqueWork("OneTimeSync")
+            SyncScheduler.cancelAllSync(context)
         } catch (_: Exception) {
         }
         taskDao.clearAllTasks()
         userPreferencesManager.clearLastSyncTime()
+        userPreferencesManager.setSessionExpired(false)
         tokenManager.clearTokens()
     }
 }

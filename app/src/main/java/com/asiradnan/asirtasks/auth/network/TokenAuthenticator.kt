@@ -11,72 +11,75 @@ import okhttp3.Response
 import okhttp3.Route
 
 /**
- * Modular Authenticator that automatically refreshes JWT tokens when a 401 is received.
- * [refreshAction] is a lambda that calls your refresh API. This keeps the class
- * independent of any specific Retrofit instance.
+ * Authenticator that automatically refreshes JWT tokens when a 401 is received.
+ * Only clears tokens and signals [onSessionExpired] when the refresh token itself
+ * is rejected (400..403 or null response). Transient network or 5xx failures keep
+ * existing tokens intact so callers can retry without losing local data.
  */
 class TokenAuthenticator(
     private val tokenManager: TokenManager,
+    private val onSessionExpired: suspend () -> Unit = {},
+    private val logger: (String, Throwable?) -> Unit = { msg, err ->
+        if (err != null) Log.w("TokenAuthenticator", msg, err) else Log.w("TokenAuthenticator", msg)
+    },
     private val refreshAction: suspend (String) -> Tokens?
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
-        Log.d(
-            "TokenAuthenticator",
-            "authenticate() called, priorResponse=${response.priorResponse != null}"
-        )
         if (responseCount(response) >= 3) return null
 
-        val refreshToken = runBlocking { tokenManager.refreshToken.first() }
-        Log.d("TokenAuthenticator", "refreshToken from storage: $refreshToken")
-        if (refreshToken == null) return null
-
-        // 3. Use synchronized to ensure multiple threads don't refresh at the same time
         synchronized(this) {
-            // 4. Re-check the current access token.
-            // If it's different from the one that failed, another thread already refreshed it!
             val currentToken = runBlocking { tokenManager.accessToken.first() }
             val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ")
 
             if (currentToken == null) return null
 
+            // Another thread already refreshed the access token; retry with it.
             if (currentToken != failedToken) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $currentToken")
                     .build()
             }
 
-            // 5. Try to refresh the token
+            val refreshToken = runBlocking { tokenManager.refreshToken.first() }
+            if (refreshToken == null) {
+                runBlocking {
+                    tokenManager.clearTokens()
+                    onSessionExpired()
+                }
+                return null
+            }
+
             val newTokens = try {
                 runBlocking { refreshAction(refreshToken) }
             } catch (e: retrofit2.HttpException) {
-                // If the refresh token itself is rejected (400, 401, 403), log out
                 if (e.code() in 400..403) {
-                    Log.e("TokenAuthenticator", "Refresh token expired/invalid. Forcing logout.")
-                    runBlocking { tokenManager.clearTokens() }
+                    logger("Refresh token rejected (${e.code()}). Marking session expired.", null)
+                    runBlocking {
+                        tokenManager.clearTokens()
+                        onSessionExpired()
+                    }
                 } else {
-                    Log.e("TokenAuthenticator", "Server error during refresh: ${e.code()}")
+                    logger("Transient server error during refresh: ${e.code()}", null)
                 }
                 return null
             } catch (e: Exception) {
-                Log.e("TokenAuthenticator", "Network error during refresh", e)
-                return null // Return null to let the original 401 fail, but DON'T clear tokens (e.g. offline)
+                logger("Network error during refresh; preserving tokens for retry", e)
+                return null
             }
 
             return if (newTokens != null) {
-                // 6. Save new tokens and retry the request
-                // If the server didn't return a new refresh token, use the one we already have
                 val nextRefreshToken = newTokens.refreshToken ?: refreshToken
-
                 runBlocking {
                     tokenManager.saveTokens(newTokens.accessToken, nextRefreshToken)
                 }
-
                 response.request.newBuilder()
                     .header("Authorization", "Bearer ${newTokens.accessToken}")
                     .build()
             } else {
-                // 7. Refresh failed (e.g., refresh token expired). Clear data and force logout.
-                runBlocking { tokenManager.clearTokens() }
+                runBlocking {
+                    tokenManager.clearTokens()
+                    onSessionExpired()
+                }
                 null
             }
         }

@@ -9,6 +9,7 @@ import com.asiradnan.asirtasks.data.Task
 import com.asiradnan.asirtasks.data.TasksRepository
 import com.asiradnan.asirtasks.data.UserPreferencesManager
 import com.asiradnan.asirtasks.util.NetworkConnectivityObserver
+import com.asiradnan.asirtasks.worker.SyncScheduler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     val isRefreshing: StateFlow<Boolean> = combine(
-        workManager.getWorkInfosByTagFlow("ManualRefreshTag"),
+        workManager.getWorkInfosByTagFlow(SyncScheduler.MANUAL_REFRESH_TAG),
         connectivityObserver.isConnected
     ) { infoList, online ->
         online && infoList.any { info ->
@@ -69,9 +70,9 @@ class HomeViewModel(
     }
 
     fun cancelSync() {
-        workManager.cancelAllWorkByTag("SyncTag")
+        // Cancel only the active/queued one-time sync; never kill PeriodicSync.
+        workManager.cancelUniqueWork(SyncScheduler.ONE_TIME_SYNC_NAME)
     }
-
 
     /**
      * Holds home ui state. The list of tasks are retrieved from [TasksRepository] and mapped to
@@ -86,18 +87,25 @@ class HomeViewModel(
             )
 
     private val isSyncing = workManager
-        .getWorkInfosByTagFlow("SyncTag") // Observe by Tag
+        .getWorkInfosByTagFlow(SyncScheduler.SYNC_TAG)
         .map { infoList ->
             infoList.any { it.state == WorkInfo.State.RUNNING }
         }
-    val syncStatus: StateFlow<SyncStatus> = combine(
+
+    private val authState = combine(
         authRepository.isLoggedIn,
+        userPreferencesManager.isSessionExpired
+    ) { loggedIn, sessionExpired -> loggedIn to sessionExpired }
+
+    val syncStatus: StateFlow<SyncStatus> = combine(
+        authState,
         userPreferencesManager.lastSyncTime,
         isSyncing,
         connectivityObserver.isConnected,
         tasksRepository.getUnsyncedTasksCountStream()
-    ) { loggedIn, lastSync, syncing, online, unsyncedCount ->
+    ) { (loggedIn, sessionExpired), lastSync, syncing, online, unsyncedCount ->
         when {
+            !loggedIn && sessionExpired -> SyncStatus.SessionExpired
             !loggedIn -> SyncStatus.NotLoggedIn
             !online -> SyncStatus.Offline
             syncing -> SyncStatus.Syncing
@@ -148,6 +156,7 @@ data class HomeUiState(val taskList: List<Task> = listOf(), val isLoading: Boole
 
 sealed class SyncStatus {
     object NotLoggedIn : SyncStatus()
+    object SessionExpired : SyncStatus()
     object Syncing : SyncStatus()
     object Offline : SyncStatus()
     data class Unsynced(val count: Int) : SyncStatus()

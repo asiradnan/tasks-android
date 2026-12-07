@@ -354,19 +354,20 @@ fun TaskBody(
             }
 
             if (showDatePicker) {
-                val initialSelectedUtc = taskDetails.date?.let { localMillis ->
-                    val localCal =
-                        java.util.Calendar.getInstance().apply { timeInMillis = localMillis }
-                    java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-                        set(
-                            localCal.get(java.util.Calendar.YEAR),
-                            localCal.get(java.util.Calendar.MONTH),
-                            localCal.get(java.util.Calendar.DAY_OF_MONTH),
-                            0, 0, 0
-                        )
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.timeInMillis
-                } ?: System.currentTimeMillis()
+                val localSourceCal = java.util.Calendar.getInstance().apply {
+                    taskDetails.date?.let { timeInMillis = it }
+                }
+                val initialSelectedUtc = java.util.Calendar.getInstance(
+                    java.util.TimeZone.getTimeZone("UTC")
+                ).apply {
+                    set(
+                        localSourceCal.get(java.util.Calendar.YEAR),
+                        localSourceCal.get(java.util.Calendar.MONTH),
+                        localSourceCal.get(java.util.Calendar.DAY_OF_MONTH),
+                        0, 0, 0
+                    )
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
 
                 val datePickerState = rememberDatePickerState(
                     initialSelectedDateMillis = initialSelectedUtc

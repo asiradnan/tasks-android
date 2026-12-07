@@ -7,9 +7,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,7 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import com.asiradnan.asirtasks.R
@@ -30,32 +31,70 @@ import com.asiradnan.asirtasks.util.toTimeStr
 
 @Composable
 fun SyncStatusIcon(status: SyncStatus, onClick: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "sync")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "rotation"
-    )
+    val (painter, tint, description) = when (status) {
+        is SyncStatus.NotLoggedIn -> Triple(
+            rememberVectorPainter(Icons.Default.PersonOff),
+            AppTheme.syncColors.muted,
+            "Not logged in"
+        )
 
-    val (painter, tint) = when (status) {
-        is SyncStatus.NotLoggedIn -> rememberVectorPainter(Icons.Default.PersonOff) to AppTheme.syncColors.muted
-        is SyncStatus.Syncing -> rememberVectorPainter(Icons.Default.Sync) to MaterialTheme.colorScheme.onSurfaceVariant
-        is SyncStatus.Offline -> painterResource(R.drawable.sync_saved_locally_off_24px) to AppTheme.syncColors.muted
-        is SyncStatus.Unsynced -> rememberVectorPainter(Icons.Default.CloudUpload) to MaterialTheme.colorScheme.primary
-        is SyncStatus.Synced -> painterResource(R.drawable.sync_saved_locally_24px) to MaterialTheme.colorScheme.onSurfaceVariant
+        is SyncStatus.SessionExpired -> Triple(
+            rememberVectorPainter(Icons.Default.SyncProblem),
+            AppTheme.syncColors.error,
+            "Session expired"
+        )
 
+        is SyncStatus.Syncing -> Triple(
+            rememberVectorPainter(Icons.Default.Sync),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "Syncing tasks"
+        )
+
+        is SyncStatus.Offline -> Triple(
+            painterResource(R.drawable.sync_saved_locally_off_24px),
+            AppTheme.syncColors.muted,
+            "Offline"
+        )
+
+        is SyncStatus.Unsynced -> Triple(
+            rememberVectorPainter(Icons.Default.CloudUpload),
+            MaterialTheme.colorScheme.primary,
+            "${status.count} unsynced changes"
+        )
+
+        is SyncStatus.Synced -> Triple(
+            painterResource(R.drawable.sync_saved_locally_24px),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "Tasks synced"
+        )
     }
 
     IconButton(onClick = onClick) {
-        Icon(
-            painter = painter,
-            contentDescription = null,
-            tint = tint,
-            modifier = if (status is SyncStatus.Syncing) Modifier.rotate(rotation) else Modifier
-        )
+        if (status is SyncStatus.Syncing) {
+            // Only allocate and tick the infinite transition while actually syncing.
+            val infiniteTransition = rememberInfiniteTransition(label = "sync")
+            val rotation by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = -360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "rotation"
+            )
+            Icon(
+                painter = painter,
+                contentDescription = description,
+                tint = tint,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation }
+            )
+        } else {
+            Icon(
+                painter = painter,
+                contentDescription = description,
+                tint = tint
+            )
+        }
     }
 }
 
@@ -71,6 +110,7 @@ fun SyncStatusDialog(
         is SyncStatus.Unsynced -> "Unsynced Changes"
         is SyncStatus.Syncing -> "Syncing..."
         is SyncStatus.NotLoggedIn -> "Not Logged In"
+        is SyncStatus.SessionExpired -> "Session Expired"
         is SyncStatus.Offline -> "Connection"
     }
 
@@ -85,24 +125,37 @@ fun SyncStatusDialog(
         is SyncStatus.Unsynced -> "You have ${status.count} unsynced change(s). They will be synced in the background."
         is SyncStatus.Syncing -> "Syncing…"
         is SyncStatus.NotLoggedIn -> "Tasks are saved on this device only.\nLog in to back them up and sync across devices."
+        is SyncStatus.SessionExpired -> "Your session has expired. Your local tasks are safely preserved on this device.\nLog in again to resume syncing."
         is SyncStatus.Offline -> "You are offline. Your changes will sync automatically when you're back online."
     }
+
+    val needsLogin = status is SyncStatus.NotLoggedIn || status is SyncStatus.SessionExpired
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
         text = { Text(text = message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
-            if (status is SyncStatus.NotLoggedIn) {
-                TextButton(onClick = onLoginClick) { Text("Log in") }
+            if (needsLogin) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onLoginClick()
+                    }
+                ) { Text("Log in") }
             } else {
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
         },
         dismissButton = {
             if (status is SyncStatus.Syncing) {
-                TextButton(onClick = onCancelSync) { Text("Cancel Sync") }
-            } else if (status is SyncStatus.NotLoggedIn) {
+                TextButton(
+                    onClick = {
+                        onCancelSync()
+                        onDismiss()
+                    }
+                ) { Text("Cancel Sync") }
+            } else if (needsLogin) {
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
         }

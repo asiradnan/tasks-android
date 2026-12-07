@@ -7,6 +7,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.asiradnan.asirtasks.data.TasksRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -16,57 +19,81 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class TaskEditViewModel(
     savedStateHandle: SavedStateHandle,
-    private val tasksRepository: TasksRepository
+    private val tasksRepository: TasksRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val externalScope: CoroutineScope? = null
 ) : ViewModel() {
 
     private val taskId: String = checkNotNull(savedStateHandle["taskId"])
+    private val activeScope: CoroutineScope get() = externalScope ?: viewModelScope
 
     var taskUiState by mutableStateOf(TaskUiState())
         private set
 
+    private var initialTaskDetails: TaskDetails? = null
+    private var isDeleted = false
     private var saveJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        activeScope.launch {
             tasksRepository.getTaskStream(taskId)
                 .filterNotNull()
                 .first()
                 .let { task ->
-                    taskUiState =
-                        TaskUiState(taskDetails = task.toTaskDetails(), isEntryValid = true)
+                    val details = task.toTaskDetails()
+                    initialTaskDetails = details
+                    taskUiState = TaskUiState(taskDetails = details, isEntryValid = true)
                 }
         }
     }
 
+    private fun hasPendingChanges(): Boolean {
+        val initial = initialTaskDetails ?: return false
+        return taskUiState.taskDetails != initial
+    }
+
     suspend fun updateTask() {
-        if (validateInput(taskUiState.taskDetails))
-            tasksRepository.updateTask(taskUiState.taskDetails.toTask())
+        if (isDeleted || !hasPendingChanges()) return
+        val current = taskUiState.taskDetails
+        if (validateInput(current)) {
+            tasksRepository.updateTask(current.toTask())
+            initialTaskDetails = current
+        }
     }
 
     suspend fun deleteTask() {
-        tasksRepository.deleteTask(taskUiState.taskDetails.toTask())
+        isDeleted = true
+        saveJob?.cancel()
+        saveJob = null
+        val target = (initialTaskDetails ?: taskUiState.taskDetails).copy(uuid = taskId)
+        tasksRepository.deleteTask(target.toTask())
     }
 
     suspend fun saveTaskImmediately() {
         saveJob?.cancel()
-        if (validateInput(taskUiState.taskDetails)) {
-            tasksRepository.updateTask(taskUiState.taskDetails.toTask())
+        saveJob = null
+        if (isDeleted || !hasPendingChanges()) return
+        val current = taskUiState.taskDetails
+        if (validateInput(current)) {
+            tasksRepository.updateTask(current.toTask())
+            initialTaskDetails = current
         }
     }
 
     /**
-     * Updates the [taskUiState] with the value provided in the argument. This method also triggers
-     * a validation for input values.
+     * Updates the [taskUiState] with the value provided in the argument and schedules a debounced save.
      */
     fun updateUiState(taskDetails: TaskDetails) {
+        if (isDeleted) return
         taskUiState = TaskUiState(
             taskDetails = taskDetails,
             isEntryValid = validateInput(taskDetails)
         )
 
         saveJob?.cancel()
+        if (!hasPendingChanges()) return
 
-        saveJob = viewModelScope.launch {
+        saveJob = activeScope.launch {
             delay(400.milliseconds)
             updateTask()
         }
@@ -74,10 +101,12 @@ class TaskEditViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        if (saveJob?.isActive == true && validateInput(taskUiState.taskDetails)) {
-            saveJob?.cancel()
+        val hadPendingSave = saveJob?.isActive == true
+        saveJob?.cancel()
+        saveJob = null
+        if (!isDeleted && hadPendingSave && hasPendingChanges() && validateInput(taskUiState.taskDetails)) {
             val taskToSave = taskUiState.taskDetails.toTask()
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            CoroutineScope(ioDispatcher).launch {
                 tasksRepository.updateTask(taskToSave)
             }
         }

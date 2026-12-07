@@ -18,18 +18,27 @@ interface TokenManager {
     suspend fun clearTokens()
 }
 
-class DataStoreTokenManager(private val context: Context) : TokenManager {
+class DataStoreTokenManager(
+    private val context: Context,
+    private val cipher: TokenCipher = AndroidKeystoreTokenCipher()
+) : TokenManager {
     private val accessTokenKey = stringPreferencesKey("access_token")
     private val refreshTokenKey = stringPreferencesKey("refresh_token")
 
-    override val accessToken: Flow<String?> = context.dataStore.data.map { it[accessTokenKey] }
-    override val refreshToken: Flow<String?> = context.dataStore.data.map { it[refreshTokenKey] }
+    override val accessToken: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[accessTokenKey]?.let { cipher.decrypt(it) }
+    }
+    override val refreshToken: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[refreshTokenKey]?.let { cipher.decrypt(it) }
+    }
 
     override suspend fun saveTokens(accessToken: String, refreshToken: String?) {
+        val encryptedAccess = cipher.encrypt(accessToken)
+        val encryptedRefresh = refreshToken?.let { cipher.encrypt(it) }
         context.dataStore.edit { prefs ->
-            prefs[accessTokenKey] = accessToken
-            if (refreshToken != null) {
-                prefs[refreshTokenKey] = refreshToken
+            prefs[accessTokenKey] = encryptedAccess
+            if (encryptedRefresh != null) {
+                prefs[refreshTokenKey] = encryptedRefresh
             }
         }
     }

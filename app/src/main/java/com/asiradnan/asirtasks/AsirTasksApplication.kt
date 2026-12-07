@@ -5,15 +5,9 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Bundle
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.asiradnan.asirtasks.data.AppContainer
 import com.asiradnan.asirtasks.data.AppDataContainer
-import com.asiradnan.asirtasks.worker.SyncWorker
-import java.util.concurrent.TimeUnit
+import com.asiradnan.asirtasks.worker.SyncScheduler
 
 
 class AsirTasksApplication : Application(), Application.ActivityLifecycleCallbacks {
@@ -33,21 +27,7 @@ class AsirTasksApplication : Application(), Application.ActivityLifecycleCallbac
         registerActivityLifecycleCallbacks(this)
 
         createNotificationChannel()
-
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED) // Only sync when online
-            .build()
-
-        val syncRequest = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-            .addTag("SyncTag")
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "PeriodicSync",
-            ExistingPeriodicWorkPolicy.KEEP,
-            syncRequest
-        )
+        SyncScheduler.schedulePeriodicSync(this)
     }
 
     private fun createNotificationChannel() {

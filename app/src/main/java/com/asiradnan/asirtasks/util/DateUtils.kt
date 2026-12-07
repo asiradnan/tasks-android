@@ -23,41 +23,32 @@ fun Long.toFormattedDate(): String {
 }
 
 /**
- * Formats time-since-midnight (ms) to a localized string (e.g., "10:30 AM").
+ * Formats time-since-midnight (ms) to a localized string (e.g., "10:30 AM"), DST-safe.
  */
 fun Long.toFormattedTime(): String {
     val calendar = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
+        set(Calendar.HOUR_OF_DAY, this@toFormattedTime.getHourFromMillis())
+        set(Calendar.MINUTE, this@toFormattedTime.getMinuteFromMillis())
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
-        add(Calendar.MILLISECOND, this@toFormattedTime.toInt())
     }
     return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(calendar.time)
 }
 
 /**
- * Extract hour of day from milliseconds since midnight.
+ * Extract hour of day (0..23) from milliseconds since midnight without DST distortion.
  */
 fun Long.getHourFromMillis(): Int {
-    val calendar = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        add(Calendar.MILLISECOND, this@getHourFromMillis.toInt())
-    }
-    return calendar.get(Calendar.HOUR_OF_DAY)
+    val safeMillis = this.coerceAtLeast(0L)
+    return ((safeMillis / 3_600_000L) % 24L).toInt()
 }
 
 /**
- * Extract minute from milliseconds since midnight.
+ * Extract minute (0..59) from milliseconds since midnight without DST distortion.
  */
 fun Long.getMinuteFromMillis(): Int {
-    val calendar = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        add(Calendar.MILLISECOND, this@getMinuteFromMillis.toInt())
-    }
-    return calendar.get(Calendar.MINUTE)
+    val safeMillis = this.coerceAtLeast(0L)
+    return ((safeMillis % 3_600_000L) / 60_000L).toInt()
 }
 
 private fun isSameDay(cal1: Calendar, cal2: Calendar): Boolean {
