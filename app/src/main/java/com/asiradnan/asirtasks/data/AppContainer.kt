@@ -49,38 +49,48 @@ class AppDataContainer(private val context: Context) : AppContainer {
         DataStoreTokenManager(context)
     }
 
-    private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val baseOkHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
 
-    private val authOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder().build()
+    private val authOkHttpClient: OkHttpClient by lazy {
+        baseOkHttpClient.newBuilder().build()
+    }
 
-    private val okHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .addInterceptor(AuthInterceptor(tokenManager))
-        .authenticator(
-            TokenAuthenticator(
-                tokenManager = tokenManager,
-                onSessionExpired = { userPreferencesManager.setSessionExpired(true) }
-            ) { refreshToken ->
-                authApiService.refreshToken(RefreshRequest(refreshToken))
-            }
-        )
-        .build()
+    private val okHttpClient: OkHttpClient by lazy {
+        baseOkHttpClient.newBuilder()
+            .addInterceptor(AuthInterceptor(tokenManager))
+            .authenticator(
+                TokenAuthenticator(
+                    tokenManager = tokenManager,
+                    onSessionExpired = { userPreferencesManager.setSessionExpired(true) }
+                ) { refreshToken ->
+                    authApiService.refreshToken(RefreshRequest(refreshToken))
+                }
+            )
+            .build()
+    }
 
-    private val authRetrofit: Retrofit = Retrofit.Builder()
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-        .baseUrl(authBaseUrl)
-        .client(authOkHttpClient) // Use clean client here
-        .build()
+    private val authRetrofit: Retrofit by lazy {
+        Retrofit.Builder()
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .baseUrl(authBaseUrl)
+            .client(authOkHttpClient)
+            .build()
+    }
 
-    private val retrofit: Retrofit = Retrofit.Builder()
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-        .baseUrl(baseUrl)
-        .client(okHttpClient)
-        .build()
+    private val retrofit: Retrofit by lazy {
+        Retrofit.Builder()
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .baseUrl(baseUrl)
+            .client(okHttpClient)
+            .build()
+    }
 
     override val authApiService: AuthApiService by lazy {
         authRetrofit.create(AuthApiService::class.java)

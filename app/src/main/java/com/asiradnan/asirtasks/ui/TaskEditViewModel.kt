@@ -30,6 +30,9 @@ class TaskEditViewModel(
     var taskUiState by mutableStateOf(TaskUiState())
         private set
 
+    var isLoaded by mutableStateOf(false)
+        private set
+
     private var initialTaskDetails: TaskDetails? = null
     private var isDeleted = false
     private var saveJob: Job? = null
@@ -43,9 +46,13 @@ class TaskEditViewModel(
                     val details = task.toTaskDetails()
                     initialTaskDetails = details
                     taskUiState = TaskUiState(taskDetails = details, isEntryValid = true)
+                    isLoaded = true
                 }
         }
     }
+
+    val hasUnsavedChanges: Boolean
+        get() = !isDeleted && hasPendingChanges()
 
     private fun hasPendingChanges(): Boolean {
         val initial = initialTaskDetails ?: return false
@@ -94,7 +101,7 @@ class TaskEditViewModel(
         if (!hasPendingChanges()) return
 
         saveJob = activeScope.launch {
-            delay(400.milliseconds)
+            delay(800.milliseconds)
             updateTask()
         }
     }

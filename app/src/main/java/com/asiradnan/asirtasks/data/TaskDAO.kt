@@ -27,11 +27,14 @@ data class SyncApplyResult(
 
 @Dao
 interface TaskDAO {
-    @Query("SELECT * from tasks WHERE isDeleted = 0 ORDER BY date IS NULL ASC, date ASC, time IS NULL DESC, time ASC")
+    @Query("SELECT * from tasks WHERE isDeleted = 0 ORDER BY date IS NULL ASC, date ASC, time IS NULL DESC, time ASC, modificationTime DESC, uuid ASC")
     fun getAllTasks(): Flow<List<Task>>
 
     @Query("SELECT * from tasks WHERE uuid = :uuid")
     fun getTask(uuid: String): Flow<Task?>
+
+    @Query("SELECT * from tasks WHERE uuid = :uuid")
+    suspend fun getTaskSync(uuid: String): Task?
 
     @Upsert
     suspend fun insert(task: Task)

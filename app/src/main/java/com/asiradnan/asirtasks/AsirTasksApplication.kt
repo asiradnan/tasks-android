@@ -8,12 +8,21 @@ import android.os.Bundle
 import com.asiradnan.asirtasks.data.AppContainer
 import com.asiradnan.asirtasks.data.AppDataContainer
 import com.asiradnan.asirtasks.worker.SyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 
 class AsirTasksApplication : Application(), Application.ActivityLifecycleCallbacks {
     lateinit var container: AppContainer
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var lastForegroundSyncMs: Long = 0L
+
     companion object {
+        private const val FOREGROUND_SYNC_COOLDOWN_MS = 30_000L
+
         var isAppInForeground = false
             private set
     }
@@ -45,6 +54,15 @@ class AsirTasksApplication : Application(), Application.ActivityLifecycleCallbac
     override fun onActivityStarted(activity: Activity) {
         if (++activityReferences == 1 && !isActivityChangingConfigurations) {
             isAppInForeground = true
+            val now = System.currentTimeMillis()
+            if (now - lastForegroundSyncMs >= FOREGROUND_SYNC_COOLDOWN_MS) {
+                lastForegroundSyncMs = now
+                appScope.launch {
+                    if (container.connectivityObserver.isCurrentlyConnected()) {
+                        container.tasksRepository.refreshTasksFromServer(isUserInitiated = false)
+                    }
+                }
+            }
         }
     }
 

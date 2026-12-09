@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.asiradnan.asirtasks.auth.data.AuthRepository
 import com.asiradnan.asirtasks.auth.models.LoginRequest
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -16,14 +18,21 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
     var isLoading by mutableStateOf(false)
     var errorMessage by mutableStateOf<String?>(null)
 
-    fun login(onSuccess: () -> Unit) {
+    private val _loginSucceeded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val loginSucceeded = _loginSucceeded.asSharedFlow()
+
+    fun login() {
+        if (isLoading) return
+        val trimmedUsername = username.trim()
+        if (trimmedUsername.isEmpty() || password.isEmpty()) return
+
         viewModelScope.launch {
             isLoading = true
             errorMessage = null
-            val result = authRepository.login(LoginRequest(username, password))
+            val result = authRepository.login(LoginRequest(trimmedUsername, password))
             isLoading = false
             if (result.isSuccess) {
-                onSuccess()
+                _loginSucceeded.tryEmit(Unit)
             } else {
                 val exception = result.exceptionOrNull()
                 errorMessage = when (exception) {

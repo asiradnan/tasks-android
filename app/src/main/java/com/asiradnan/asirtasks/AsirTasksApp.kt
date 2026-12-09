@@ -1,20 +1,23 @@
 package com.asiradnan.asirtasks
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,12 +26,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -40,12 +50,10 @@ import com.asiradnan.asirtasks.auth.ui.LoginScreen
 import com.asiradnan.asirtasks.ui.HomeScreen
 import com.asiradnan.asirtasks.ui.SyncStatus
 import com.asiradnan.asirtasks.ui.SyncStatusIcon
-import com.asiradnan.asirtasks.ui.TaskAddScreen
 import com.asiradnan.asirtasks.ui.TaskEditScreen
 
-enum class AsirTasksScreen(@StringRes val title: Int) {
+enum class AsirTasksScreen(@param:StringRes val title: Int) {
     Start(title = R.string.app_name),
-    TaskAdd(title = R.string.add_new_task),
     TaskEdit(title = R.string.edit_task),
     Login(title = R.string.log_in)
 }
@@ -53,48 +61,55 @@ enum class AsirTasksScreen(@StringRes val title: Int) {
 @Composable
 fun AsirTasksApp(
     modifier: Modifier = Modifier,
+    initialTaskUuid: String? = null,
+    onConsumeInitialNavigation: () -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
+    LaunchedEffect(initialTaskUuid) {
+        if (!initialTaskUuid.isNullOrBlank()) {
+            navController.navigate("${AsirTasksScreen.TaskEdit.name}/$initialTaskUuid") {
+                launchSingleTop = true
+            }
+            onConsumeInitialNavigation()
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = AsirTasksScreen.Start.name,
+        modifier = modifier,
+        // Material 3 Shared-Axis X parallax transitions (subtle 22% travel + fast-out-slow-in fade)
         enterTransition = {
-            slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) + fadeIn(
-                tween(
-                    300
-                )
-            )
+            slideInHorizontally(
+                initialOffsetX = { (it * 0.22f).toInt() },
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
         },
         exitTransition = {
-            slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(300)) + fadeOut(
-                tween(300)
-            )
+            slideOutHorizontally(
+                targetOffsetX = { -(it * 0.14f).toInt() },
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 160))
         },
         popEnterTransition = {
             slideInHorizontally(
-                initialOffsetX = { -it },
-                animationSpec = tween(300)
-            ) + fadeIn(tween(300))
+                initialOffsetX = { -(it * 0.14f).toInt() },
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
         },
         popExitTransition = {
             slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = tween(300)
-            ) + fadeOut(tween(300))
+                targetOffsetX = { (it * 0.22f).toInt() },
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 160))
         }
     ) {
         composable(route = AsirTasksScreen.Start.name) {
             HomeScreen(
-                navigateToTaskAdd = { navController.navigate(AsirTasksScreen.TaskAdd.name) },
                 navigateToTaskEdit = {
-                    navController.navigate("${AsirTasksScreen.TaskEdit.name}/${it}")
+                    navController.navigate("${AsirTasksScreen.TaskEdit.name}/$it")
                 },
                 navigateToAuth = { navController.navigate(AsirTasksScreen.Login.name) }
-            )
-        }
-        composable(route = AsirTasksScreen.TaskAdd.name) {
-            TaskAddScreen(
-                navigateBack = { navController.popBackStack() }
             )
         }
         composable(
@@ -122,8 +137,6 @@ fun AsirTasksTopAppBar(
     canNavigateBack: Boolean = false,
     navigateUp: () -> Unit = {},
     title: String,
-    showSaveButton: Boolean = false,
-    disableSaveButton: Boolean = false,
     showDeleteButton: Boolean = false,
     onActionClick: () -> Unit = {},
     syncStatus: SyncStatus? = null,
@@ -132,11 +145,69 @@ fun AsirTasksTopAppBar(
     isDarkMode: Boolean = false,
     onToggleTheme: () -> Unit = {},
     onAuthClick: () -> Unit = {},
-    showMenuIcon: Boolean = false
+    showMenuIcon: Boolean = false,
+    showSearchIcon: Boolean = false,
+    isSearchActive: Boolean = false,
+    searchQuery: String = "",
+    onSearchActiveChange: (Boolean) -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {}
 ) {
+    if (isSearchActive) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+        }
+        TopAppBar(
+            modifier = modifier,
+            navigationIcon = {
+                IconButton(onClick = { onSearchActiveChange(false) }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back_button)
+                    )
+                }
+            },
+            title = {
+                TextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.search_tasks),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    )
+                )
+            },
+            actions = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.clear_search)
+                        )
+                    }
+                }
+            }
+        )
+        return
+    }
+
     var showMenu by remember { mutableStateOf(false) }
 
     CenterAlignedTopAppBar(
+        modifier = modifier,
         navigationIcon = {
             if (canNavigateBack) {
                 IconButton(onClick = navigateUp) {
@@ -154,23 +225,40 @@ fun AsirTasksTopAppBar(
             )
         },
         actions = {
+            if (showSearchIcon) {
+                IconButton(onClick = { onSearchActiveChange(true) }) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.search_tasks)
+                    )
+                }
+            }
             if (syncStatus != null) {
                 SyncStatusIcon(status = syncStatus, onClick = onSyncClick)
             }
-            if (showMenuIcon)
+            if (showMenuIcon) {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.menu)
+                    )
                 }
+            }
             DropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false }
             ) {
                 DropdownMenuItem(
-                    text = { Text(if (isDarkMode) "Light Mode" else "Dark Mode") },
+                    text = {
+                        Text(
+                            if (isDarkMode) stringResource(R.string.light_mode)
+                            else stringResource(R.string.dark_mode)
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            null
+                            contentDescription = null
                         )
                     },
                     onClick = {
@@ -179,11 +267,16 @@ fun AsirTasksTopAppBar(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text(if (isLoggedIn) "Logout" else "Login") },
+                    text = {
+                        Text(
+                            if (isLoggedIn) stringResource(R.string.log_out)
+                            else stringResource(R.string.log_in)
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (isLoggedIn) Icons.AutoMirrored.Filled.Logout else Icons.AutoMirrored.Filled.Login,
-                            null
+                            contentDescription = null
                         )
                     },
                     onClick = {
@@ -193,21 +286,14 @@ fun AsirTasksTopAppBar(
                 )
             }
 
-            if (showSaveButton)
-                IconButton(onClick = onActionClick, enabled = !disableSaveButton) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = stringResource(R.string.save_task)
-                    )
-                }
-            else if (showDeleteButton)
+            if (showDeleteButton) {
                 IconButton(onClick = onActionClick) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = stringResource(R.string.delete_task)
                     )
                 }
-
+            }
         }
     )
 }

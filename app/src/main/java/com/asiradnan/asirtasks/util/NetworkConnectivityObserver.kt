@@ -4,19 +4,32 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.stateIn
 
 class NetworkConnectivityObserver(context: Context) {
     private val connectivityManager =
-        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    val isConnected: Flow<Boolean> = callbackFlow {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Hot, shared connectivity state backed by a single NetworkCallback while active
+     * so multiple collectors never leak or exhaust ConnectivityManager callback limits.
+     */
+    val isConnected: StateFlow<Boolean> = callbackFlow {
         val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(getCurrentConnectivityStatus())
+            }
+
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities
@@ -24,22 +37,31 @@ class NetworkConnectivityObserver(context: Context) {
                 val hasInternet =
                     networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                             networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                launch { send(hasInternet) }
+                trySend(hasInternet)
             }
 
             override fun onLost(network: Network) {
-                launch { send(false) }
+                trySend(getCurrentConnectivityStatus())
             }
 
             override fun onUnavailable() {
-                launch { send(false) }
+                trySend(false)
             }
         }
+        trySend(getCurrentConnectivityStatus())
         connectivityManager.registerDefaultNetworkCallback(callback)
-        awaitClose { connectivityManager.unregisterNetworkCallback(callback) }
+        awaitClose {
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+        }
     }
-        .onStart { emit(getCurrentConnectivityStatus()) } // Emit current status immediately
         .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = getCurrentConnectivityStatus()
+        )
+
+    fun isCurrentlyConnected(): Boolean = getCurrentConnectivityStatus()
 
     private fun getCurrentConnectivityStatus(): Boolean {
         val network = connectivityManager.activeNetwork ?: return false

@@ -20,11 +20,25 @@ private val DarkContainerHigh = Color(0xFF1E1E1E)
 private val DarkContainerHighest = Color(0xFF2E2E2E)
 private val DarkSelectedContainer = Color(0xFFEAEAEA)
 
-private val LightContainerLow = Color(0xFFF2F2F2)
+private val LightContainerLow = Color(0xFFF3F3F3)
 private val LightContainer = Color(0xFFE8E8E8)
 private val LightContainerHigh = Color(0xFFE4E4E4)
 private val LightContainerHighest = Color(0xFFD2D2D2)
 private val LightSelectedContainer = Color(0xFF212121)
+
+private val ErrorRedLight = Color(0xFFC62828)
+private val ErrorContainerLight = Color(0xFFFFDAD6)
+private val OnErrorContainerLight = Color(0xFF410002)
+
+private val ErrorRedDark = Color(0xFFEF5350)
+private val ErrorContainerDark = Color(0xFF5C1515)
+private val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+private val SyncedGreenLight = Color(0xFF2E7D32)
+private val SyncedGreenDark = Color(0xFF81C784)
+
+private val MutedGreyLight = Color(0xFF8E8E8E)
+private val MutedGreyDark = Color(0xFF8A8A8A)
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color.White,
@@ -39,8 +53,15 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color.White,
     outline = Color(0xFF666666),
     outlineVariant = Color(0xFF2C2C2C),
-    surfaceVariant = Color.Black,
-    onSurfaceVariant = Color(0xFFB3B3B3),
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFA8A8A8),
+    error = ErrorRedDark,
+    onError = Color.Black,
+    errorContainer = ErrorContainerDark,
+    onErrorContainer = OnErrorContainerDark,
+    inverseSurface = Color(0xFFEDEDED),
+    inverseOnSurface = Color(0xFF121212),
+    inversePrimary = Color(0xFF212121),
 
     // Distinct container steps for dialogs, TimePicker clock face, and active selector pills
     primaryContainer = DarkSelectedContainer,
@@ -68,9 +89,16 @@ private val LightColorScheme = lightColorScheme(
     surface = Color.White,
     onSurface = Color.Black,
     outline = Color(0xFF757575),
-    outlineVariant = Color(0xFFD6D6D6),
-    surfaceVariant = Color.White,
-    onSurfaceVariant = Color(0xFF555555),
+    outlineVariant = Color(0xFFDADADA),
+    surfaceVariant = Color(0xFFECECEC),
+    onSurfaceVariant = Color(0xFF5A5A5A),
+    error = ErrorRedLight,
+    onError = Color.White,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight,
+    inverseSurface = Color(0xFF1A1A1A),
+    inverseOnSurface = Color(0xFFF5F5F5),
+    inversePrimary = Color(0xFFE0E0E0),
 
     // Distinct container steps for dialogs, TimePicker clock face, and active selector pills
     primaryContainer = LightSelectedContainer,
@@ -85,15 +113,6 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = LightContainerHighest,
     surfaceContainerLowest = Color.White,
 )
-
-private val SyncedGreenLight = Color(0xFF2E7D32)
-private val ErrorRedLight = Color(0xFFC62828)
-
-private val SyncedGreenDark = Color(0xFF81C784)
-private val ErrorRedDark = Color(0xFFE57373)
-
-private val MutedGreyLight = Color(0xFF9E9E9E)  // grey 500
-private val MutedGreyDark = Color(0xFF8A8A8A)   // slightly warmer/lighter for dark bg legibility
 
 data class SyncStatusColors(
     val synced: Color,

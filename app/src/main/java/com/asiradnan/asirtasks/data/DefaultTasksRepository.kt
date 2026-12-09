@@ -50,6 +50,13 @@ class DefaultTasksRepository(
         refreshTasksFromServer()
     }
 
+    override suspend fun markTaskCompletedById(uuid: String): Boolean {
+        val existing = taskDao.getTaskSync(uuid) ?: return false
+        if (existing.isDeleted || existing.isCompleted) return false
+        updateTask(existing.copy(isCompleted = true))
+        return true
+    }
+
     override suspend fun refreshTasksFromServer(isUserInitiated: Boolean) {
         try {
             if (tokenManager.accessToken.first() == null) {

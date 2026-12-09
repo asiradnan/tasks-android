@@ -8,46 +8,54 @@ import android.os.Build
 import android.util.Log
 import com.asiradnan.asirtasks.data.Task
 import com.asiradnan.asirtasks.receiver.TaskAlarmReceiver
-import java.util.Calendar
+import java.time.ZoneId
 
 class AlarmScheduler(private val context: Context) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
+    fun canScheduleExactAlarms(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+    }
+
     fun scheduleTaskNotification(task: Task) {
-        if (task.date == null || task.time == null || task.isCompleted || task.isDeleted) {
+        val triggerAtMillis = computeTriggerTimeMillis(task)
+        if (triggerAtMillis == null) {
+            // Always cancel any previously scheduled alarm (including when moved to the past).
             cancelTaskNotification(task)
             return
         }
 
-        // Combine date and time
-        val calendar = Calendar.getInstance().apply {
-            timeInMillis = task.date
-
-            val hour = (task.time / 3600000L).toInt()
-            val minute = ((task.time % 3600000L) / 60000L).toInt()
-
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-        }
-
-        // Only schedule if time is in the future
-        if (calendar.timeInMillis <= System.currentTimeMillis()) {
-            return
-        }
-
         val intent = Intent(context, TaskAlarmReceiver::class.java).apply {
-            putExtra("TASK_UUID", task.uuid)
-            putExtra("TASK_NAME", task.name)
-            if (task.time != null) {
-                putExtra("TASK_TIME", task.time)
-            }
+            putExtra(TaskAlarmReceiver.EXTRA_TASK_UUID, task.uuid)
+            putExtra(TaskAlarmReceiver.EXTRA_TASK_NAME, task.name)
+            task.time?.let { putExtra(TaskAlarmReceiver.EXTRA_TASK_TIME, it) }
         }
 
+        scheduleBroadcast(task.uuid, intent, triggerAtMillis)
+    }
+
+    fun scheduleSnoozeNotification(
+        taskUuid: String,
+        taskName: String,
+        delayMinutes: Long = 15L
+    ) {
+        val triggerAtMillis = System.currentTimeMillis() + delayMinutes * 60_000L
+        val intent = Intent(context, TaskAlarmReceiver::class.java).apply {
+            putExtra(TaskAlarmReceiver.EXTRA_TASK_UUID, taskUuid)
+            putExtra(TaskAlarmReceiver.EXTRA_TASK_NAME, taskName)
+        }
+        scheduleBroadcast(taskUuid, intent, triggerAtMillis)
+    }
+
+    private fun scheduleBroadcast(taskUuid: String, intent: Intent, triggerAtMillis: Long) {
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            task.uuid.hashCode(),
+            taskUuid.hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -57,38 +65,60 @@ class AlarmScheduler(private val context: Context) {
                 if (alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
+                        triggerAtMillis,
                         pendingIntent
                     )
                 } else {
                     alarmManager.setAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
+                        triggerAtMillis,
                         pendingIntent
                     )
                 }
             } else {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
+                    triggerAtMillis,
                     pendingIntent
                 )
             }
-            Log.d("AlarmScheduler", "Scheduled alarm for ${task.name} at ${calendar.time}")
+            Log.d("AlarmScheduler", "Scheduled alarm for $taskUuid at $triggerAtMillis")
         } catch (e: SecurityException) {
             Log.e("AlarmScheduler", "Exact alarm permission denied", e)
         }
     }
 
     fun cancelTaskNotification(task: Task) {
+        cancelTaskNotificationById(task.uuid)
+    }
+
+    fun cancelTaskNotificationById(taskUuid: String) {
         val intent = Intent(context, TaskAlarmReceiver::class.java)
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            task.uuid.hashCode(),
+            taskUuid.hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pendingIntent)
-        Log.d("AlarmScheduler", "Cancelled alarm for ${task.name}")
+        Log.d("AlarmScheduler", "Cancelled alarm for $taskUuid")
+    }
+
+    companion object {
+        /**
+         * Pure helper returning the future epoch millis at which an alarm should fire,
+         * or null if no alarm should be armed (missing date/time, completed, deleted, or past).
+         */
+        fun computeTriggerTimeMillis(
+            task: Task,
+            nowMillis: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): Long? {
+            if (task.date == null || task.time == null || task.isCompleted || task.isDeleted) {
+                return null
+            }
+            val triggerAt = combineDateAndTimeMillis(task.date, task.time, zoneId)
+            return if (triggerAt > nowMillis) triggerAt else null
+        }
     }
 }

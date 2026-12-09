@@ -22,10 +22,6 @@ object AppViewModelProvider {
         }
 
         initializer {
-            TaskAddViewModel(asirTasksApplication().container.tasksRepository)
-        }
-
-        initializer {
             TaskEditViewModel(
                 this.createSavedStateHandle(),
                 asirTasksApplication().container.tasksRepository
@@ -39,8 +35,8 @@ object AppViewModelProvider {
 }
 
 /**
- * Extension function to queries for [Application] object and returns an instance of
- * [InventoryApplication].
+ * Extension function that queries the [Application] object and returns an instance of
+ * [AsirTasksApplication].
  */
 fun CreationExtras.asirTasksApplication(): AsirTasksApplication =
     (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as AsirTasksApplication)
