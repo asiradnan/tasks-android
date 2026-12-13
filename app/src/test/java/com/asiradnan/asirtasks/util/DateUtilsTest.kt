@@ -58,9 +58,9 @@ class DateUtilsTest {
         assertTrue(isTaskOverdue(yesterday, null, fixedNow, utc))
         assertEquals(TaskSection.OVERDUE, classifyTaskSection(yesterday, null, fixedNow, utc))
 
-        // Today with past time -> Overdue
-        assertTrue(isTaskOverdue(today, pastTimeToday, fixedNow, utc))
-        assertEquals(TaskSection.OVERDUE, classifyTaskSection(today, pastTimeToday, fixedNow, utc))
+        // Today with earlier start time -> stays in TODAY (not prematurely Overdue)
+        assertFalse(isTaskOverdue(today, pastTimeToday, fixedNow, utc))
+        assertEquals(TaskSection.TODAY, classifyTaskSection(today, pastTimeToday, fixedNow, utc))
 
         // Today date-only -> NOT overdue, stays in TODAY
         assertFalse(isTaskOverdue(today, null, fixedNow, utc))

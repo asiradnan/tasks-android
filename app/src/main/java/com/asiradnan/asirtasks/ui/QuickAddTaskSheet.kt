@@ -11,6 +11,12 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -351,63 +357,72 @@ fun QuickAddTaskSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .animateContentSize(animationSpec = tween(180)),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedDate == todayMillis,
-                    onClick = {
-                        selectedDate = if (selectedDate == todayMillis) null else todayMillis
-                    },
-                    label = { Text(stringResource(R.string.quick_today)) }
-                )
-                FilterChip(
-                    selected = selectedDate == tomorrowMillis,
-                    onClick = {
-                        selectedDate = if (selectedDate == tomorrowMillis) null else tomorrowMillis
-                    },
-                    label = { Text(stringResource(R.string.quick_tomorrow)) }
-                )
-                FilterChip(
-                    selected = selectedDate != null &&
-                            selectedDate != todayMillis &&
-                            selectedDate != tomorrowMillis,
-                    onClick = { showDatePicker = true },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = {
-                        Text(
-                            if (selectedDate != null &&
-                                selectedDate != todayMillis &&
-                                selectedDate != tomorrowMillis
-                            ) {
-                                selectedDate!!.toFormattedDate()
-                            } else {
-                                "Date"
-                            }
-                        )
-                    },
-                    trailingIcon = if (selectedDate != null) {
-                        {
-                            IconButton(
-                                onClick = { selectedDate = null },
-                                modifier = Modifier.size(18.dp)
-                            ) {
+                AnimatedContent(
+                    targetState = selectedDate != null,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                    label = "quick_add_date_chips"
+                ) { hasDate ->
+                    if (hasDate) {
+                        val dateLabel = selectedDate?.toFormattedDate() ?: "Date"
+                        FilterChip(
+                            selected = true,
+                            onClick = { showDatePicker = true },
+                            leadingIcon = {
                                 Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Clear date",
-                                    modifier = Modifier.size(14.dp)
+                                    Icons.Default.CalendarMonth,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
+                            },
+                            label = { Text(dateLabel) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { selectedDate = null },
+                                    modifier = Modifier.size(18.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Clear date",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
+                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { selectedDate = todayMillis },
+                                label = { Text(stringResource(R.string.quick_today)) }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { selectedDate = tomorrowMillis },
+                                label = { Text(stringResource(R.string.quick_tomorrow)) }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { showDatePicker = true },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Date") }
+                            )
                         }
-                    } else null
-                )
+                    }
+                }
                 FilterChip(
                     selected = selectedTime != null,
                     onClick = { showTimePicker = true },

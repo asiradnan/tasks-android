@@ -132,24 +132,20 @@ fun combineDateAndTimeMillis(
 }
 
 /**
- * Returns true if an active (incomplete) task's due date/time is in the past.
- * Date-only tasks are overdue once the calendar day has passed (strictly before today).
- * Date+time tasks are overdue once the exact scheduled minute has passed.
+ * Returns true if an active (incomplete) task's due date is strictly before today.
+ * Tasks scheduled for today stay under "Today" even after their start time passes
+ * so in-progress tasks aren't prematurely pushed to Overdue.
  */
 fun isTaskOverdue(
     dateMillis: Long?,
-    timeOffsetMillis: Long?,
+    @Suppress("UNUSED_PARAMETER") timeOffsetMillis: Long? = null,
     nowMillis: Long = System.currentTimeMillis(),
     zoneId: ZoneId = ZoneId.systemDefault()
 ): Boolean {
     if (dateMillis == null) return false
     val taskDate = Instant.ofEpochMilli(dateMillis).atZone(zoneId).toLocalDate()
     val today = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
-    if (taskDate.isBefore(today)) return true
-    if (taskDate.isAfter(today)) return false
-    if (timeOffsetMillis == null) return false
-    val dueInstant = combineDateAndTimeMillis(dateMillis, timeOffsetMillis, zoneId)
-    return dueInstant < nowMillis
+    return taskDate.isBefore(today)
 }
 
 fun classifyTaskSection(

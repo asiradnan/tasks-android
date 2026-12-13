@@ -1,5 +1,6 @@
 package com.asiradnan.asirtasks.ui
 
+import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
@@ -78,13 +79,20 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.asiradnan.asirtasks.AsirTasksTopAppBar
@@ -116,6 +124,7 @@ fun HomeScreen(
 
     var showSyncDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
 
@@ -163,6 +172,7 @@ fun HomeScreen(
                 onAuthClick = {
                     if (isLoggedIn) showLogoutDialog = true else navigateToAuth()
                 },
+                onAboutClick = { showAboutDialog = true },
                 syncStatus = syncStatus,
                 onSyncClick = { showSyncDialog = true },
                 showMenuIcon = true,
@@ -273,7 +283,102 @@ fun HomeScreen(
                 }
             )
         }
+
+        if (showAboutDialog) {
+            AboutAppDialog(onDismiss = { showAboutDialog = false })
+        }
     }
+}
+
+@Composable
+private fun AboutAppDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val versionName = remember(context) {
+        runCatching {
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            packageInfo.versionName
+        }.getOrNull().orEmpty()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (versionName.isNotBlank()) {
+                    Text(
+                        text = "Version $versionName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            val linkStyle = TextLinkStyles(
+                style = SpanStyle(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textDecoration = TextDecoration.Underline
+                )
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = buildAnnotatedString {
+                        append("Minimalist, offline-first task manager synced across Android and ")
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = "https://tasks.asiradnan.com",
+                                styles = linkStyle,
+                                linkInteractionListener = {
+                                    runCatching { uriHandler.openUri("https://tasks.asiradnan.com") }
+                                }
+                            )
+                        ) {
+                            append("tasks.asiradnan.com")
+                        }
+                        append(".")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        append("Made by ")
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = "https://asiradnan.com",
+                                styles = linkStyle,
+                                linkInteractionListener = {
+                                    runCatching { uriHandler.openUri("https://asiradnan.com") }
+                                }
+                            )
+                        ) {
+                            append("Asir Adnan")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable
